@@ -1,6 +1,12 @@
 /**
  * Pure in-browser lowercase English handwriting recognizer for the 4-line Writing Practice mode.
  *
+ * The main letter judge is the EMNIST-trained MLP in emnistModel.ts
+ * (lazy-loaded; EMNIST (Cohen et al., 2017) / NIST Special Database 19).
+ * This file keeps the geometric checks that produce educational hints
+ * (4-line zone, i/j dots, b/d and p/q mirror pairs, uppercase-shape notes)
+ * and doubles as the fallback recognizer when the model cannot be loaded.
+ *
  * Zero external APIs — 100% client-side hybrid engine inspired by lightweight online
  * point-cloud ($P) + directional-gradient (HOG) recognizers:
  * 1. Divides the target word into per-letter slots on the 4-line canvas (spaces become word gaps).
@@ -14,6 +20,8 @@
  *    c) 4-line vertical zone cues (ascender / x-height / descender), dot detection (i/j),
  *       and aspect-ratio cues to produce accurate, actionable Japanese feedback.
  */
+
+import { recognizeLetterStrokes } from './emnistModel';
 
 export interface StrokePoint {
   x: number; // normalized 0..1 of canvas width
@@ -43,6 +51,8 @@ export interface SlotJudgeResult {
   status: SlotJudgeStatus;
   confidence: number;
   hintJa: string;
+  /** Gentle note shown even when the letter passes (e.g. uppercase-like shape, missing dot). */
+  noteJa?: string;
 }
 
 export interface WordJudgeResult {
@@ -64,6 +74,12 @@ const DOTTED_LETTERS = new Set(['i', 'j']);
 const NARROW_LETTERS = new Set(['i', 'l', 'j', 'f', 't', 'r']);
 const WIDE_LETTERS = new Set(['m', 'w']);
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
+// Letters whose uppercase shape differs a lot from the lowercase shape.
+// EMNIST merges the two cases, so these get a gentle lowercase hint when the
+// drawing looks uppercase-like (tall x-height letter, or a shape the
+// lowercase templates barely match while the model is confident).
+const DISTINCT_UPPERCASE = new Set('abdefghklmnqrty'.split(''));
+const MIRROR_PAIRS: Record<string, string> = { b: 'd', d: 'b', p: 'q', q: 'p' };
 
 type LetterZone = 'ascender' | 'xheight' | 'descender';
 
@@ -1051,47 +1067,116 @@ export function judgeWrittenWord(
     const expectedScore = expectedEntry?.score ?? 0;
     const expectedRawSim = rawShapePerChar.get(slot.expectedChar) ?? 0;
 
-    // Kid-friendly acceptance:
-    // Pass if expected is top-1 with solid shape match, OR top-2 very close to top-1
-    const isTop1Match = top1.char === slot.expectedChar && expectedRawSim >= 0.38;
-    const isCloseTop2Match =
-      top2 &&
-      top2.char === slot.expectedChar &&
-      expectedRawSim >= 0.48 &&
-      top1.score - expectedScore <= 0.05;
+    // ---- Main judge: EMNIST MLP (when loaded), geometry for hints ----
+    // Acceptance is kid-friendly: the expected letter passes when it is the
+    // model's top-1 with decent probability, or inside the top-3 with enough
+    // probability. Geometric cues rescue the known weak spots (dotted i/j
+    // read as l, mirror pairs) and produce the educational hints.
+    const mlp = recognizeLetterStrokes(sList, canvasW, canvasH);
+    const expected = slot.expectedChar;
+    const expectedZone = getLetterZone(expected);
 
-    if (isTop1Match || isCloseTop2Match) {
+    let zoneTip = '';
+    if (expectedZone === 'ascender' && !hasAscender) {
+      zoneTip = '（上の線までのばしてみよう！）';
+    } else if (expectedZone === 'descender' && !hasDescender) {
+      zoneTip = '（赤い線より下までのばしてみよう！）';
+    } else if (DOTTED_LETTERS.has(expected) && !analyzed.hasTopDot) {
+      zoneTip = '（上の点もわすれずに書こう！）';
+    }
+
+    // Gentle notes that never turn a pass into a fail: uppercase-like shape
+    // (EMNIST merges cases) and a missing dot on i/j.
+    const notes: string[] = [];
+    if (DOTTED_LETTERS.has(expected) && !analyzed.hasTopDot) {
+      notes.push(`${slot.index + 1}文字目「${expected}」は上の点も書くとバッチリだよ`);
+    }
+    const tallForXHeight =
+      expectedZone === 'xheight' && expected !== 'i' && hasAscender && !hasDescender;
+    const shapeUnlikeLowercase =
+      DISTINCT_UPPERCASE.has(expected) &&
+      mlp !== null &&
+      mlp[0].char === expected &&
+      mlp[0].prob >= 0.5 &&
+      expectedRawSim < 0.34;
+    if (tallForXHeight || shapeUnlikeLowercase) {
+      notes.push(
+        `${slot.index + 1}文字目は大文字「${expected.toUpperCase()}」みたいに書けたね。小文字「${expected}」の形も書いてみよう`
+      );
+    }
+    const noteJa = notes.length > 0 ? notes.join('。') + '。' : undefined;
+
+    let passed = false;
+    let recognized = '?';
+    let confidence = Math.min(1, Math.max(0, expectedRawSim));
+
+    if (mlp && mlp.length > 0) {
+      const rank = mlp.findIndex((r) => r.char === expected);
+      const prob = rank >= 0 ? mlp[rank].prob : 0;
+      confidence = prob;
+      recognized = mlp[0].prob >= 0.15 ? mlp[0].char : '?';
+
+      passed =
+        (rank === 0 && prob >= 0.2) || (rank >= 0 && rank < 3 && prob >= 0.1);
+
+      // Dotted i/j: the model often reads a dotted stem as 'l'. A separate
+      // dot above the stem is decisive geometric evidence for i/j.
+      if (
+        !passed &&
+        DOTTED_LETTERS.has(expected) &&
+        analyzed.hasTopDot &&
+        mlp.slice(0, 3).some((r) => r.char === expected || r.char === 'l' || r.char === 'j')
+      ) {
+        passed = true;
+      }
+      // A clear dot rules out 'l' even when the model prefers it.
+      if (expected === 'l' && analyzed.hasTopDot && recognized === 'i') {
+        passed = false;
+      }
+      // Template rescue: a strong lowercase-template match still passes when
+      // the model is unsure (e.g. manuscript forms EMNIST rarely shows).
+      if (!passed && top1.char === expected && expectedRawSim >= 0.58) {
+        passed = true;
+        confidence = Math.max(confidence, expectedRawSim);
+      }
+    } else {
+      // Fallback (model not loaded / failed): original template acceptance.
+      const isTop1Match = top1.char === expected && expectedRawSim >= 0.38;
+      const isCloseTop2Match =
+        top2 &&
+        top2.char === expected &&
+        expectedRawSim >= 0.48 &&
+        top1.score - expectedScore <= 0.05;
+      passed = isTop1Match || isCloseTop2Match;
+      recognized = (rawShapePerChar.get(top1.char) ?? 0) >= 0.3 ? top1.char : '?';
+    }
+
+    if (passed) {
       results.push({
         slotIndex: slot.index,
-        expectedChar: slot.expectedChar,
-        recognizedChar: slot.expectedChar,
+        expectedChar: expected,
+        recognizedChar: expected,
         status: 'ok',
-        confidence: Math.min(1, Math.max(0, expectedRawSim)),
+        confidence,
         hintJa: 'バッチリ！',
+        noteJa,
       });
     } else {
-      const recognized = (rawShapePerChar.get(top1.char) ?? 0) >= 0.30 ? top1.char : '?';
-      const expectedZone = getLetterZone(slot.expectedChar);
-      let zoneTip = '';
-      if (expectedZone === 'ascender' && !hasAscender) {
-        zoneTip = '（上の線までのばしてみよう！）';
-      } else if (expectedZone === 'descender' && !hasDescender) {
-        zoneTip = '（赤い線より下までのばしてみよう！）';
-      } else if (slot.expectedChar === 'i' && !analyzed.hasTopDot) {
-        zoneTip = '（上の点もわすれずに書こう！）';
+      let mirrorTip = '';
+      if (MIRROR_PAIRS[expected] && recognized === MIRROR_PAIRS[expected]) {
+        mirrorTip = `（「${expected}」と「${recognized}」は左右が反対だよ。まるの位置を見てみよう！）`;
       }
-
       const hintJa =
-        recognized !== '?' && recognized !== slot.expectedChar
-          ? `${slot.index + 1}文字目が「${recognized}」に見えるよ。「${slot.expectedChar}」に直してみよう！${zoneTip}`
-          : `${slot.index + 1}文字目が読みとりにくいよ。「${slot.expectedChar}」をていねいに書き直してみよう！${zoneTip}`;
+        recognized !== '?' && recognized !== expected
+          ? `${slot.index + 1}文字目が「${recognized}」に見えるよ。「${expected}」に直してみよう！${mirrorTip}${zoneTip}`
+          : `${slot.index + 1}文字目が読みとりにくいよ。「${expected}」をていねいに書き直してみよう！${zoneTip}`;
 
       results.push({
         slotIndex: slot.index,
-        expectedChar: slot.expectedChar,
+        expectedChar: expected,
         recognizedChar: recognized,
         status: 'wrong',
-        confidence: Math.min(1, Math.max(0, expectedRawSim)),
+        confidence,
         hintJa,
       });
     }
@@ -1105,6 +1190,8 @@ export function judgeWrittenWord(
   let summaryJa = '';
   if (allCorrect) {
     summaryJa = `「${word.toLowerCase()}」大せいかい！ぜんぶの文字がきれいに書けたよ！`;
+    const firstNote = results.find((r) => r.noteJa)?.noteJa;
+    if (firstNote) summaryJa += firstNote;
   } else {
     const firstIssue = results.find((r) => r.status !== 'ok');
     const okCount = results.filter((r) => r.status === 'ok').length;

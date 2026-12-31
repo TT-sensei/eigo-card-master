@@ -17,6 +17,7 @@ import {
   findSlotForStroke,
   judgeWrittenWord,
 } from '../utils/handwritingRecognizer';
+import { preloadHandwritingModel } from '../utils/emnistModel';
 
 export class WritingMode implements ModeController {
   private container: HTMLElement | null = null;
@@ -57,6 +58,9 @@ export class WritingMode implements ModeController {
   }
 
   mount(container: HTMLElement): void {
+    // Lazy-load the EMNIST handwriting model only when this mode opens.
+    // If it fails, judging falls back to the template recognizer.
+    void preloadHandwritingModel();
     this.container = container;
     this.refreshWordList();
     this.index = 0;
@@ -118,7 +122,12 @@ export class WritingMode implements ModeController {
     this.render();
   }
 
-  private runJudge(): void {
+  private async runJudge(): Promise<void> {
+    // Wait for the model if it is still downloading; on failure this
+    // resolves false and judgeWrittenWord uses the template fallback.
+    const wordAtStart = this.getCurrentWord();
+    await preloadHandwritingModel();
+    if (!this.container || this.getCurrentWord().id !== wordAtStart.id) return;
     const word = this.getCurrentWord();
     const rect = this.canvas?.getBoundingClientRect();
     const w = Math.max(300, Math.round(rect?.width || 640));
@@ -593,7 +602,7 @@ export class WritingMode implements ModeController {
           this.clearSlot(slotIdx);
         }
       } else if (action === 'wr-judge') {
-        this.runJudge();
+        void this.runJudge();
       } else if (action === 'wr-prev') {
         this.stepWord(-1);
       } else if (action === 'wr-next') {
