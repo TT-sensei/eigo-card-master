@@ -17,7 +17,7 @@ export const CATEGORIES: CategoryInfo[] = [
   },
   {
     id: 'colors',
-    labelJa: '色',
+    labelJa: '色・かたち',
     color: '#BE185D',
     softBg: '#FCE7F3',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9" r="1.2" fill="currentColor"/><circle cx="15.5" cy="14" r="1.2" fill="currentColor"/><circle cx="9.5" cy="15" r="1.2" fill="currentColor"/></svg>`,
@@ -31,14 +31,14 @@ export const CATEGORIES: CategoryInfo[] = [
   },
   {
     id: 'school',
-    labelJa: '学校の持ち物',
+    labelJa: '学校',
     color: '#0F766E',
     softBg: '#CCFBF1',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
   },
   {
     id: 'family',
-    labelJa: '家族',
+    labelJa: '家族・ひと',
     color: '#9333EA',
     softBg: '#F3E8FF',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><circle cx="16.5" cy="8.5" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M15 14c2.8 0 5 2 5 5"/></svg>`,
@@ -59,7 +59,7 @@ export const CATEGORIES: CategoryInfo[] = [
   },
   {
     id: 'feelings',
-    labelJa: '気持ち',
+    labelJa: '気持ち・ようす',
     color: '#D97706',
     softBg: '#FEF3C7',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5"/><circle cx="9" cy="9.5" r="1" fill="currentColor"/><circle cx="15" cy="9.5" r="1" fill="currentColor"/></svg>`,
@@ -80,14 +80,14 @@ export const CATEGORIES: CategoryInfo[] = [
   },
   {
     id: 'sports',
-    labelJa: 'スポーツ',
+    labelJa: 'スポーツ・あそび',
     color: '#047857',
     softBg: '#D1FAE5',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/><path d="M3 12h18"/></svg>`,
   },
   {
     id: 'calendar',
-    labelJa: '曜日・月',
+    labelJa: '曜日・月・時間',
     color: '#6D28D9',
     softBg: '#EDE9FE',
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>`,
