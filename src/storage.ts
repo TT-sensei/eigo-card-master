@@ -1254,3 +1254,109 @@ export function evaluateAndUnlockStickers(opts: { silent?: boolean } = {}): stri
 }
 
 
+
+// ===== 学習記録の書き出し・読み込み（端末変更・データ消去への備え） =====
+// 既存キー全部を1つのJSONにまとめる。読み込みは形式を確認してから
+// 一括で置き換えるので、壊れたファイルでは今の記録は消えない。
+
+export const RECORD_EXPORT_FORMAT = 'eigo-card-master-records';
+const RECORD_KEYS = [
+  SAVE_KEY,
+  LOCAL_RANKING_KEY,
+  LOCAL_STAMP_KEY,
+  LOCAL_STUDY_RECORD_KEY,
+  LOCAL_STICKER_KEY,
+  LOCAL_WORD_PROGRESS_KEY,
+  'ewc_muted',
+] as const;
+
+export interface RecordExportData {
+  format: string;
+  version: number;
+  exportedAt: string;
+  records: Record<string, string>;
+}
+
+/** 現在の記録を書き出し用データにする（保存前に最新状態を書き込む） */
+export function buildRecordExport(): RecordExportData {
+  // メモリ上の最新状態を各キーへ反映してから集める
+  try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(currentSave)); } catch { /* ignore */ }
+  writeLocalRanking(currentSave.timeAttackRanking);
+  writeLocalStamps(currentSave.dailyStamps);
+  writeLocalStudyRecord(currentSave.studyRecord);
+  writeLocalRewardStickers(currentSave.rewardStickers);
+  writeLocalWordProgress(currentSave.wordProgress);
+  const records: Record<string, string> = {};
+  for (const key of RECORD_KEYS) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw !== null) records[key] = raw;
+    } catch { /* ignore */ }
+  }
+  if (!(SAVE_KEY in records)) records[SAVE_KEY] = JSON.stringify(currentSave);
+  return {
+    format: RECORD_EXPORT_FORMAT,
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    records,
+  };
+}
+
+export type RecordImportResult =
+  | { ok: true; studiedWords: number }
+  | { ok: false; reason: string };
+
+/**
+ * 書き出したJSON文字列から記録を復元する。
+ * 形式・中身を確認できた場合だけ置き換え、失敗時は今の記録に触らない。
+ */
+export function importRecordExport(text: string): RecordImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: 'ファイルの中身が読めなかったよ。書き出したファイルか確認してね。' };
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, reason: 'きろくのファイルではないみたい。今のきろくはそのまま残っているよ。' };
+  }
+  const obj = parsed as Partial<RecordExportData>;
+  if (obj.format !== RECORD_EXPORT_FORMAT || !obj.records || typeof obj.records !== 'object') {
+    return { ok: false, reason: 'きろくのファイルではないみたい。今のきろくはそのまま残っているよ。' };
+  }
+  const records = obj.records as Record<string, unknown>;
+  // 知らないキーは無視し、既存キーだけを受け付ける。中身がJSONとして
+  // 読めることも先に全部確認する（1つでも壊れていたら何も変えない）。
+  const accepted: Record<string, string> = {};
+  for (const key of RECORD_KEYS) {
+    const raw = records[key];
+    if (raw === undefined) continue;
+    if (typeof raw !== 'string') {
+      return { ok: false, reason: 'ファイルが壊れているみたい。今のきろくはそのまま残っているよ。' };
+    }
+    if (key !== 'ewc_muted') {
+      try { JSON.parse(raw); } catch {
+        return { ok: false, reason: 'ファイルが壊れているみたい。今のきろくはそのまま残っているよ。' };
+      }
+    }
+    accepted[key] = raw;
+  }
+  if (!(SAVE_KEY in accepted)) {
+    return { ok: false, reason: 'きろく本体が入っていないファイルだよ。今のきろくはそのまま残っているよ。' };
+  }
+  // ここまで確認できたら一括で置き換える
+  try {
+    for (const key of RECORD_KEYS) {
+      if (key in accepted) window.localStorage.setItem(key, accepted[key]);
+      else if (key !== SAVE_KEY) window.localStorage.removeItem(key);
+    }
+  } catch {
+    return { ok: false, reason: '保存できなかったよ。端末の空き容量を確認してね。' };
+  }
+  // メモリ上の状態も読み直す
+  let saveRaw: unknown = null;
+  try { saveRaw = JSON.parse(accepted[SAVE_KEY]); } catch { /* 上で確認済み */ }
+  currentSave = sanitizeSave(saveRaw);
+  try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(currentSave)); } catch { /* ignore */ }
+  return { ok: true, studiedWords: currentSave.studiedWordIds.length };
+}

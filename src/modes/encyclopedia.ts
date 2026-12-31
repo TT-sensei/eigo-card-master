@@ -11,7 +11,7 @@ import {
 import { getCharacterForMode } from '../data/characters';
 import { renderSquareWordCard, renderEnlargedCardModal, escapeHtml } from '../components/wordCard';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, updateSave } from '../storage';
+import { getMasteryLevel, getSave, markWordStudied, updateSave } from '../storage';
 
 export interface ModeController {
   mount(container: HTMLElement): void;
@@ -208,6 +208,17 @@ export class EncyclopediaMode implements ModeController {
     const save = getSave();
     const guide = getCharacterForMode('encyclopedia');
     const { gridHtml, pagTop, pagBottom } = this.renderGridContent(filtered);
+    const stampByCat = new Map<string, number>();
+    const totalByCat = new Map<string, number>();
+    for (const w of WORDS) {
+      totalByCat.set(w.category, (totalByCat.get(w.category) || 0) + 1);
+      const lv = getMasteryLevel(w.id);
+      if (lv === 'meaning' || lv === 'listen' || lv === 'write' || lv === 'mastered') {
+        stampByCat.set(w.category, (stampByCat.get(w.category) || 0) + 1);
+      }
+    }
+    const totalStamps = [...stampByCat.values()].reduce((a, b) => a + b, 0);
+    const completeCats = CATEGORIES.filter((c) => (totalByCat.get(c.id) || 0) > 0 && (stampByCat.get(c.id) || 0) >= (totalByCat.get(c.id) || 0)).length;
 
     this.container.innerHTML = `
       <section class="mode-view encyclopedia-view">
@@ -221,6 +232,22 @@ export class EncyclopediaMode implements ModeController {
             <span class="guide-progress-label">学習済み</span>
             <strong class="guide-progress-val">${save.studiedWordIds.length} / ${WORDS.length}</strong>
           </div>
+        </div>
+
+        <div class="enc-complete-card">
+          <div class="enc-complete-head">
+            <strong>⭐ 図鑑コンプリート</strong>
+            <span>覚えた単語のスタンプ ${totalStamps} / ${WORDS.length}語・コンプリートしたカテゴリ ${completeCats} / ${CATEGORIES.length}</span>
+          </div>
+          <div class="enc-complete-strip">
+            ${CATEGORIES.map((cat) => {
+              const got = stampByCat.get(cat.id) || 0;
+              const total = totalByCat.get(cat.id) || 0;
+              const done = total > 0 && got >= total;
+              return `<button type="button" class="enc-complete-chip ${done ? 'is-complete' : ''} ${this.selectedCategory === cat.id ? 'is-active' : ''}" data-action="set-cat" data-cat="${cat.id}" style="--chip-color:${cat.color}; --chip-bg:${cat.softBg}" title="${cat.labelJa}：スタンプ ${got}/${total}">${done ? '👑 ' : ''}${cat.labelJa} ⭐${got}/${total}</button>`;
+            }).join('')}
+          </div>
+          <p class="enc-complete-note">意味・音声・つづりのどれかで「覚えた」になると、カードにスタンプがつくよ。カテゴリの全部にスタンプがつくとコンプリート！</p>
         </div>
 
         <div class="enc-toolbar">

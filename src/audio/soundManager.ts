@@ -52,8 +52,6 @@ function scoreEnglishVoice(v: SpeechSynthesisVoice): number {
 
 class SoundManager {
   private audio: AudioManager;
-  private bgmLoaded = false;
-  private bgmEnabled = true;
   private unlocked = false;
   private speechUnlocked = false;
   private preferredVoice: SpeechSynthesisVoice | null = null;
@@ -65,7 +63,6 @@ class SoundManager {
 
   constructor() {
     this.audio = createAudio({
-      bgmVolume: 0.24,
       sfxVolume: 0.58,
       muteStorageKey: 'ewc_muted',
       defaultSfxMinGapMs: 30,
@@ -118,7 +115,7 @@ class SoundManager {
    * Unlock both Web Audio API and Web Speech API on the first user gesture
    * for reliable Safari / iOS / mobile playback.
    */
-  async unlockAndStartBgm(): Promise<void> {
+  async unlockAudio(): Promise<void> {
     if (!this.unlocked) {
       this.unlocked = true;
       try {
@@ -145,34 +142,11 @@ class SoundManager {
       }
     }
 
-    if (!this.bgmLoaded) {
-      this.bgmLoaded = true;
-      try {
-        await this.audio.load({ bgm: 'assets/audio/bgm.mp3' });
-      } catch {
-        // Ignore
-      }
-    }
-    if (this.bgmEnabled && !this.audio.isMuted()) {
-      try {
-        this.audio.playBgm('bgm', { loop: true, volume: 0.24, fadeMs: 600 });
-      } catch {
-        // Ignore
-      }
-    }
   }
 
   setMuted(muted: boolean): void {
     this.audio.setMuted(muted);
-    if (muted) {
-      this.stopSpeech();
-    } else if (this.unlocked && this.bgmEnabled && this.bgmLoaded) {
-      try {
-        this.audio.playBgm('bgm', { loop: true, volume: 0.24, fadeMs: 300 });
-      } catch {
-        // Ignore
-      }
-    }
+    if (muted) this.stopSpeech();
   }
 
   isMuted(): boolean {
@@ -185,18 +159,6 @@ class SoundManager {
     return next;
   }
 
-  setBgmEnabled(enabled: boolean): void {
-    this.bgmEnabled = enabled;
-    if (!enabled) {
-      this.audio.stopBgm(250);
-    } else if (this.unlocked && !this.audio.isMuted() && this.bgmLoaded) {
-      this.audio.playBgm('bgm', { loop: true, volume: 0.24, fadeMs: 400 });
-    }
-  }
-
-  isBgmEnabled(): boolean {
-    return this.bgmEnabled;
-  }
 
   getActiveVoiceName(): string {
     return this.preferredVoice?.name || '';
@@ -212,7 +174,6 @@ class SoundManager {
     }
     this.clearSpeakingVisuals();
     this.activeUtterance = null;
-    this.duckBgm(false);
     if (this.speechAvailable) {
       try {
         window.speechSynthesis.cancel();
@@ -246,19 +207,6 @@ class SoundManager {
       }
     });
     this.activeSpeakEls.clear();
-  }
-
-  private duckBgm(duck: boolean): void {
-    const ctx = this.audio.context;
-    const bgmGain = this.audio.bgmGain;
-    if (!ctx || !bgmGain) return;
-    try {
-      const target = duck ? 0.08 : 0.24;
-      bgmGain.gain.cancelScheduledValues(ctx.currentTime);
-      bgmGain.gain.setTargetAtTime(target, ctx.currentTime, 0.06);
-    } catch {
-      // Ignore
-    }
   }
 
   /**
@@ -315,14 +263,12 @@ class SoundManager {
         utter.volume = 1.0;
 
         utter.onstart = () => {
-          this.duckBgm(true);
           this.setSpeakingVisuals(triggerEl, Math.max(fallbackDurationMs, 2200));
         };
         const finish = () => {
           if (this.activeUtterance === utter) {
             this.activeUtterance = null;
-            this.duckBgm(false);
-            this.clearSpeakingVisuals();
+                    this.clearSpeakingVisuals();
           }
         };
         utter.onend = finish;
@@ -331,8 +277,7 @@ class SoundManager {
         this.activeUtterance = utter;
         window.speechSynthesis.speak(utter);
       } catch {
-        this.duckBgm(false);
-        this.playSfx('tap');
+            this.playSfx('tap');
       }
     };
 

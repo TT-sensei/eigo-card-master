@@ -232,7 +232,6 @@ class EnglishWordsCardApp {
     try {
       const save = await initStorage();
       sound.setMuted(save.muted);
-      sound.setBgmEnabled(save.bgmEnabled);
       this.applyTheme(save.dailyStamps.activeTheme);
       this.syncState();
       if (this.mode === 'home') {
@@ -292,7 +291,7 @@ class EnglishWordsCardApp {
   }
 
   private openStampModal(): void {
-    void sound.unlockAndStartBgm();
+    void sound.unlockAudio();
     this.closeRankingModal();
     this.stampModalOpen = true;
     this.justStampedDay = null;
@@ -311,7 +310,7 @@ class EnglishWordsCardApp {
   }
 
   private openRankingModal(): void {
-    void sound.unlockAndStartBgm();
+    void sound.unlockAudio();
     this.closeStampModal();
     this.rankingModalOpen = true;
     this.syncModalShellVisibility();
@@ -431,7 +430,7 @@ class EnglishWordsCardApp {
         sound.playSfx('tap');
         this.closeStampModal();
       } else if (action === 'claim-today') {
-        void sound.unlockAndStartBgm();
+        void sound.unlockAudio();
         awardDailyStamp('manual');
       } else if (action === 'select-theme') {
         const themeId = actionEl.dataset.themeId as ThemeId | undefined;
@@ -470,7 +469,7 @@ class EnglishWordsCardApp {
 
   private bindGlobalEvents(): void {
     const unlockOnce = () => {
-      void sound.unlockAndStartBgm();
+      void sound.unlockAudio();
     };
     window.addEventListener('pointerdown', unlockOnce, { once: true });
     window.addEventListener('touchstart', unlockOnce, { once: true, passive: true });
@@ -586,7 +585,7 @@ class EnglishWordsCardApp {
   }
 
   startApp(initialMode: AppMode = 'home'): void {
-    void sound.unlockAndStartBgm();
+    void sound.unlockAudio();
     this.closeRankingModal();
     this.closeStampModal();
     this.titleOverlayEl.classList.add('is-hidden');
@@ -690,7 +689,6 @@ class EnglishWordsCardApp {
 
   private renderNav(): void {
     const muted = sound.isMuted();
-    const bgmOn = sound.isBgmEnabled();
     const stampedToday = hasStampedToday();
     const unseenStickers = getUnseenStickerIds().length;
 
@@ -739,11 +737,7 @@ class EnglishWordsCardApp {
           <span>スタンプ</span>
           ${!stampedToday ? `<span class="stamp-notify-dot" aria-hidden="true"></span>` : ''}
         </button>
-        <button type="button" class="nav-icon-btn ${bgmOn && !muted ? 'is-on' : ''}" data-audio="bgm" aria-label="BGM切り替え" title="BGMオン/オフ">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>BGM</span>
-        </button>
-        <button type="button" class="nav-icon-btn ${!muted ? 'is-on' : ''}" data-audio="mute" aria-label="ミュート切り替え" title="音声オン/オフ">
+        <button type="button" class="nav-icon-btn ${!muted ? 'is-on' : ''}" data-audio="mute" aria-label="効果音と読み上げのオン・オフ" title="効果音・読み上げ オン/オフ">
           ${
             muted
               ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg><span>消音</span>`
@@ -795,14 +789,6 @@ class EnglishWordsCardApp {
             d.muted = nowMuted;
           });
           if (!nowMuted) sound.playSfx('tap');
-          this.syncState();
-        } else if (kind === 'bgm') {
-          const nextBgm = !sound.isBgmEnabled();
-          sound.setBgmEnabled(nextBgm);
-          updateSave((d) => {
-            d.bgmEnabled = nextBgm;
-          });
-          sound.playSfx('tap');
           this.syncState();
         }
       }

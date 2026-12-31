@@ -4,7 +4,7 @@ import { getWordsByCategory, getWordById, WORDS } from '../data/words';
 import { getCharacterForMode } from '../data/characters';
 import { escapeHtml } from '../components/wordCard';
 import { sound } from '../audio/soundManager';
-import { getMasteryCounts, getOverallAccuracy, getReviewWordIds, getSave, MASTERY_LABELS } from '../storage';
+import { buildRecordExport, getMasteryCounts, getMasteryLevel, getOverallAccuracy, getReviewWordIds, getSave, importRecordExport, MASTERY_LABELS } from '../storage';
 import { ModeController } from './encyclopedia';
 
 export interface StudyBadge {
@@ -306,6 +306,14 @@ export class StudyRecordsMode implements ModeController {
     const masteryCounts = getMasteryCounts(WORDS.map((w) => w.id));
     const reviewWords = getReviewWordIds().map((id) => getWordById(id)).filter(Boolean).slice(0, 24);
     const completedCatCount = catProgress.filter((c) => c.total > 0 && c.studied >= c.total).length;
+    const stampByCat = new Map<string, number>();
+    for (const w of WORDS) {
+      const lv = getMasteryLevel(w.id);
+      if (lv === 'meaning' || lv === 'listen' || lv === 'write' || lv === 'mastered') {
+        stampByCat.set(w.category, (stampByCat.get(w.category) || 0) + 1);
+      }
+    }
+    const totalStamps = [...stampByCat.values()].reduce((a, b) => a + b, 0);
 
     const modeRecords: {
       id: AppMode;
@@ -516,7 +524,7 @@ export class StudyRecordsMode implements ModeController {
           <div class="records-section-head">
             <div>
               <h3 class="records-section-title">📚 カテゴリ別マスター度</h3>
-              <p class="records-section-sub">全${CATEGORIES.length}カテゴリの学習すすみぐあい（コンプリート ${completedCatCount}/${CATEGORIES.length}）</p>
+              <p class="records-section-sub">全${CATEGORIES.length}カテゴリの学習すすみぐあい（コンプリート ${completedCatCount}/${CATEGORIES.length}）・図鑑スタンプ ${totalStamps} / ${totalWords}語</p>
             </div>
             <span class="records-count-pill">全 ${totalWords}語</span>
           </div>
@@ -535,6 +543,7 @@ export class StudyRecordsMode implements ModeController {
                       <div class="records-cat-nums">
                         <strong>${cat.studied} / ${cat.total}</strong>
                         <span>(${cat.percent}%)</span>
+                        <span class="records-cat-stamp" title="覚えた単語のスタンプ">⭐ ${stampByCat.get(cat.id) || 0}/${cat.total}${(stampByCat.get(cat.id) || 0) >= cat.total && cat.total > 0 ? ' コンプリート！' : ''}</span>
                       </div>
                     </div>
                     <div class="records-cat-bar-track" role="progressbar" aria-valuenow="${cat.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(cat.labelJa)}の進捗">
@@ -582,14 +591,82 @@ export class StudyRecordsMode implements ModeController {
               .join('')}
           </div>
         </div>
+
+        <div class="records-section-card records-backup-card">
+          <div class="records-section-head">
+            <div>
+              <h3 class="records-section-title">💾 きろくの保存と読み込み</h3>
+              <p class="records-section-sub">タブレットを変えるときや、きろくが消えないようにしたいときは、ファイルに保存しておこう。読み込むと、そのファイルのきろくに戻るよ。</p>
+            </div>
+          </div>
+          <div class="records-backup-actions">
+            <button type="button" class="btn-primary" data-rec-action="export-records">きろくを保存する</button>
+            <button type="button" class="btn-secondary" data-rec-action="import-records">きろくを読み込む</button>
+            <input type="file" class="records-import-input" accept=".json,application/json" hidden aria-label="きろくファイルを選ぶ" />
+          </div>
+          <p class="records-backup-status" role="status" aria-live="polite"></p>
+        </div>
       </section>
     `;
 
     this.bindEvents();
   }
 
+  private setBackupStatus(text: string, isError = false): void {
+    const el = this.container?.querySelector<HTMLElement>('.records-backup-status');
+    if (el) {
+      el.textContent = text;
+      el.classList.toggle('is-error', isError);
+    }
+  }
+
+  private exportRecords(): void {
+    try {
+      const data = buildRecordExport();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date();
+      const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      a.href = url;
+      a.download = `eigo-card-master-kiroku-${ymd}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this.setBackupStatus('きろくをファイルに保存したよ。大切にしまっておいてね。');
+    } catch {
+      this.setBackupStatus('保存できなかったよ。もう一度ためしてみてね。', true);
+    }
+  }
+
+  private async importRecords(file: File): Promise<void> {
+    try {
+      const text = await file.text();
+      const result = importRecordExport(text);
+      if (!result.ok) {
+        this.setBackupStatus(result.reason, true);
+        sound.playSfx('wrong');
+        return;
+      }
+      sound.playSfx('stamp');
+      this.render();
+      this.setBackupStatus(`きろくを読み込んだよ。おぼえた単語は ${result.studiedWords}語だよ。`);
+    } catch {
+      this.setBackupStatus('ファイルが読めなかったよ。今のきろくはそのまま残っているよ。', true);
+    }
+  }
+
   private bindEvents(): void {
     if (!this.container) return;
+    const fileInput = this.container.querySelector<HTMLInputElement>('.records-import-input');
+    if (fileInput) {
+      fileInput.onchange = () => {
+        const file = fileInput.files?.[0];
+        fileInput.value = '';
+        if (file) void this.importRecords(file);
+      };
+    }
     this.container.onclick = (e) => {
       const target = e.target as HTMLElement | null;
       const el = target?.closest<HTMLElement>('[data-rec-action]');
@@ -598,6 +675,12 @@ export class StudyRecordsMode implements ModeController {
       if (action === 'open-stamp') {
         sound.playSfx('tap');
         this.callbacks.onOpenStampModal();
+      } else if (action === 'export-records') {
+        sound.playSfx('tap');
+        this.exportRecords();
+      } else if (action === 'import-records') {
+        sound.playSfx('tap');
+        this.container?.querySelector<HTMLInputElement>('.records-import-input')?.click();
       } else if (action === 'open-mode') {
         const mode = el.dataset.mode as AppMode | undefined;
         if (mode) {
