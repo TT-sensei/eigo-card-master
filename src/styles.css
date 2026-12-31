@@ -6295,8 +6295,13 @@ html[data-theme='space'] .records-section-card {
   transform: rotate(0deg) scale(1.08);
 }
 
-.reward-sticker-svg.is-unlocked {
+.reward-sticker-svg.is-unlocked,
+.reward-sticker-badge.is-unlocked {
   filter: drop-shadow(0 4px 6px rgba(42, 36, 56, 0.18));
+}
+
+.reward-sticker-badge {
+  object-fit: contain;
 }
 
 .sb-sticker-name {

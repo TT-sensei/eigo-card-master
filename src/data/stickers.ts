@@ -1030,7 +1030,8 @@ function renderStickerEmblem(artKey: string, accent: string, emblemText?: string
 }
 
 /**
- * Renders a glossy die-cut vinyl sticker SVG (or dashed silhouette when locked).
+ * Renders an edu-assets badge image when unlocked (dashed silhouette when locked).
+ * Badge images: TT-sensei edu-assets (Badge Lab), CC BY-NC 4.0.
  */
 export function renderStickerSvg(
   sticker: RewardStickerDef,
@@ -1052,41 +1053,5 @@ export function renderStickerSvg(
     `;
   }
 
-  return `
-    <svg class="reward-sticker-svg is-unlocked" viewBox="0 0 100 100" width="${sizePx}" height="${sizePx}" aria-hidden="true">
-      <defs>
-        <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${sticker.bgColor}"/>
-          <stop offset="100%" stop-color="${sticker.bgColor2}"/>
-        </linearGradient>
-        <linearGradient id="${shineId}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
-          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <!-- White die-cut vinyl sticker outline -->
-      <g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round">
-        ${shapeMarkup}
-      </g>
-      <!-- Main colored sticker body -->
-      <g fill="url(#${gradId})" stroke="${sticker.borderColor}" stroke-width="3" stroke-linejoin="round">
-        ${shapeMarkup}
-      </g>
-      <!-- Glossy top highlight -->
-      <ellipse cx="47" cy="28" rx="24" ry="11" fill="url(#${shineId})"/>
-      <!-- Center illustration emblem -->
-      ${renderStickerEmblem(sticker.artKey, sticker.accentColor, sticker.emblemText)}
-      <!-- Rare sparkle accents -->
-      ${
-        sticker.rarity >= 2
-          ? `<path d="M18 22 L20 26 L24 27.5 L20 29 L18 33 L16 29 L12 27.5 L16 26 Z" fill="#FFFFFF" opacity="0.9"/>`
-          : ''
-      }
-      ${
-        sticker.rarity >= 3
-          ? `<path d="M83 18 L85 22 L89 23.5 L85 25 L83 29 L81 25 L77 23.5 L81 22 Z" fill="#FEF08A" stroke="#CA8A04" stroke-width="0.8"/>`
-          : ''
-      }
-    </svg>
-  `;
+  return `<img class="reward-sticker-badge is-unlocked" src="assets/badges/${sticker.id}.webp" alt="" width="${sizePx}" height="${sizePx}" loading="lazy" aria-hidden="true" />`;
 }
