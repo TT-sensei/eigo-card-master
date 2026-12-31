@@ -1030,7 +1030,7 @@ function renderStickerEmblem(artKey: string, accent: string, emblemText?: string
 }
 
 /**
- * Renders an edu-assets badge image when unlocked (dashed silhouette when locked).
+ * Renders an edu-assets badge image when unlocked (black silhouette of the same badge when locked).
  * Badge images: TT-sensei edu-assets (Badge Lab), CC BY-NC 4.0.
  */
 export function renderStickerSvg(
@@ -1043,14 +1043,7 @@ export function renderStickerSvg(
   const shapeMarkup = renderStickerShapePath(sticker.shape);
 
   if (!unlocked) {
-    return `
-      <svg class="reward-sticker-svg is-silhouette" viewBox="0 0 100 100" width="${sizePx}" height="${sizePx}" aria-hidden="true">
-        <g fill="rgba(148, 163, 184, 0.14)" stroke="rgba(100, 116, 139, 0.48)" stroke-width="3" stroke-dasharray="6 5">
-          ${shapeMarkup}
-        </g>
-        <text x="50" y="59" text-anchor="middle" font-size="28" font-weight="800" fill="rgba(100, 116, 139, 0.45)" font-family="VarelaRound, sans-serif">?</text>
-      </svg>
-    `;
+    return `<span class="reward-sticker-locked" style="width:${sizePx}px;height:${sizePx}px" aria-hidden="true"><img class="reward-sticker-badge is-locked" src="assets/badges/${sticker.id}.webp" alt="" width="${sizePx}" height="${sizePx}" loading="lazy" /><span class="reward-sticker-locked-mark">?</span></span>`;
   }
 
   return `<img class="reward-sticker-badge is-unlocked" src="assets/badges/${sticker.id}.webp" alt="" width="${sizePx}" height="${sizePx}" loading="lazy" aria-hidden="true" />`;

@@ -6304,6 +6304,32 @@ html[data-theme='space'] .records-section-card {
   object-fit: contain;
 }
 
+.reward-sticker-locked {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reward-sticker-badge.is-locked {
+  filter: brightness(0);
+  opacity: 0.78;
+}
+
+.reward-sticker-locked-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: VarelaRound, sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
 .sb-sticker-name {
   font-size: 13.5px;
   font-weight: 800;
