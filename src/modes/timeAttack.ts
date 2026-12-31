@@ -14,6 +14,7 @@ import {
   getTimeAttackRanking,
   markWordStudied,
   recordAnswerResult,
+  recordWordResult,
   recordGameCompletion,
   recordTimeAttackScore,
 } from '../storage';
@@ -274,6 +275,7 @@ export class TimeAttackMode implements ModeController {
 
       markWordStudied(this.targetWord.id);
       recordAnswerResult('timeattack', true);
+      recordWordResult(this.targetWord.id, 'read', true);
       sound.playComboSfx(this.combo);
       this.callbacks.onStateChange(this.score, this.combo, false);
       this.nextQuestionTimer = 0.36;
@@ -290,6 +292,7 @@ export class TimeAttackMode implements ModeController {
       this.feedbackType = 'bad';
 
       recordAnswerResult('timeattack', false);
+      recordWordResult(this.targetWord.id, 'read', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
       this.nextQuestionTimer = 0.62;

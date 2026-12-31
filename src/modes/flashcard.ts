@@ -17,6 +17,7 @@ import {
   getSave,
   markWordStudied,
   recordAnswerResult,
+  recordWordResult,
   recordGameCompletion,
   updateSave,
 } from '../storage';
@@ -217,6 +218,7 @@ export class FlashcardMode implements ModeController {
 
     markWordStudied(word.id);
     recordAnswerResult('flashcard', true);
+    recordWordResult(word.id, 'meaning', true);
     sound.playComboSfx(this.combo);
     this.callbacks.onStateChange(this.score, this.combo, false);
 
@@ -244,6 +246,7 @@ export class FlashcardMode implements ModeController {
     this.feedbackType = 'bad';
 
     recordAnswerResult('flashcard', false);
+    recordWordResult(word.id, 'meaning', false);
     sound.playSfx('wrong');
     this.callbacks.onStateChange(this.score, 0, false);
 

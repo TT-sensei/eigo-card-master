@@ -8,7 +8,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, updateSave } from '../storage';
+import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, recordWordResult, updateSave } from '../storage';
 import { ModeController } from './encyclopedia';
 
 interface LetterTile {
@@ -255,6 +255,7 @@ export class SpellMode implements ModeController {
       this.feedbackType = 'good';
       markWordStudied(word.id);
       recordAnswerResult('spell', true);
+      recordWordResult(word.id, 'write', true);
       updateSave((d) => {
         d.spellBestStreak = Math.max(d.spellBestStreak, this.streak);
       });
@@ -266,6 +267,7 @@ export class SpellMode implements ModeController {
       this.feedbackText = 'おしい！もういちどならべてみよう（ヒントも使えるよ）';
       this.feedbackType = 'bad';
       recordAnswerResult('spell', false);
+      recordWordResult(word.id, 'write', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
     }

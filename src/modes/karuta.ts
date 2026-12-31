@@ -8,7 +8,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, updateSave } from '../storage';
+import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, recordWordResult, updateSave } from '../storage';
 import { ModeController } from './encyclopedia';
 
 export type KarutaRuleId = 'timeattack' | 'cpu' | 'versus' | 'survival';
@@ -379,6 +379,7 @@ export class KarutaMode implements ModeController {
       this.feedbackText = `${cpuChar.nameJa}（CPU）に取られちゃった！つぎは先にとろう！`;
       this.feedbackType = 'bad';
       recordAnswerResult('karuta', false);
+      recordWordResult(this.targetWord.id, 'listen', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
       this.nextDealTimer = 0.95;
@@ -435,6 +436,7 @@ export class KarutaMode implements ModeController {
           : `時間ぎれ！ライフが0になったよ…`;
       this.feedbackType = 'bad';
       recordAnswerResult('karuta', false);
+      recordWordResult(this.targetWord.id, 'listen', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
 
@@ -581,6 +583,7 @@ export class KarutaMode implements ModeController {
       this.feedbackType = 'good';
       markWordStudied(this.targetWord.id);
       recordAnswerResult('karuta', true);
+      recordWordResult(this.targetWord.id, 'listen', true);
       sound.playComboSfx(this.combo);
       this.callbacks.onStateChange(this.score, this.combo, false);
       this.nextDealTimer = this.rule === 'cpu' ? 0.72 : 0.48;
@@ -593,6 +596,7 @@ export class KarutaMode implements ModeController {
       this.wrongCardId = wordId;
       this.feedbackType = 'bad';
       recordAnswerResult('karuta', false);
+      recordWordResult(this.targetWord.id, 'listen', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
 
@@ -647,6 +651,7 @@ export class KarutaMode implements ModeController {
 
       markWordStudied(this.targetWord.id);
       recordAnswerResult('karuta', true);
+      recordWordResult(this.targetWord.id, 'listen', true);
       sound.playComboSfx(this.combo);
       this.callbacks.onStateChange(this.score, this.combo, false);
       this.nextDealTimer = 0.85;

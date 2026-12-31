@@ -9275,3 +9275,14 @@ html[data-theme='space'] .records-section-card {
   visibility: hidden;
   pointer-events: none;
 }
+
+.listening-card-text { display:flex; align-items:center; justify-content:center; font-size: clamp(28px, 4vw, 44px); font-weight: 800; min-height: 120px; text-align:center; padding: 12px; }
+.vocab-mastery { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef2f7; color: #5b6b7f; }
+.vocab-mastery.is-learning { background:#fff3d6; color:#8a5a00; }
+.vocab-mastery.is-meaning, .vocab-mastery.is-listen, .vocab-mastery.is-write { background:#dcf2e3; color:#146c2e; }
+.vocab-mastery.is-mastered { background:#ffe9a8; color:#7a5200; }
+.mastery-summary { display:flex; flex-wrap:wrap; gap:8px; margin: 12px 0; }
+.mastery-chip { background:#fff; border:2px solid #e5edf5; border-radius:14px; padding:10px 14px; font-weight:700; }
+.mastery-chip strong { font-size:20px; margin-left:6px; }
+.review-word-list { display:flex; flex-wrap:wrap; gap:8px; }
+.review-word-chip { background:#fff7e6; border:2px solid #f2d492; border-radius:999px; padding:6px 14px; font-weight:700; }

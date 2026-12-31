@@ -1,10 +1,10 @@
 import { AppMode, SaveData } from '../types';
 import { CATEGORIES } from '../data/categories';
-import { getWordsByCategory, WORDS } from '../data/words';
+import { getWordsByCategory, getWordById, WORDS } from '../data/words';
 import { getCharacterForMode } from '../data/characters';
 import { escapeHtml } from '../components/wordCard';
 import { sound } from '../audio/soundManager';
-import { getOverallAccuracy, getSave } from '../storage';
+import { getMasteryCounts, getOverallAccuracy, getReviewWordIds, getSave, MASTERY_LABELS } from '../storage';
 import { ModeController } from './encyclopedia';
 
 export interface StudyBadge {
@@ -303,6 +303,8 @@ export class StudyRecordsMode implements ModeController {
     const badges = computeStudyBadges(save);
     const unlockedBadgeCount = badges.filter((b) => b.unlocked).length;
     const catProgress = computeCategoryProgress(save.studiedWordIds);
+    const masteryCounts = getMasteryCounts(WORDS.map((w) => w.id));
+    const reviewWords = getReviewWordIds().map((id) => getWordById(id)).filter(Boolean).slice(0, 24);
     const completedCatCount = catProgress.filter((c) => c.total > 0 && c.studied >= c.total).length;
 
     const modeRecords: {
@@ -422,6 +424,16 @@ export class StudyRecordsMode implements ModeController {
             </div>
           </div>
           ${this.renderMasteryRingSvg(studiedCount, totalWords)}
+        </div>
+
+        <div class="records-section-card">
+          <h3>単語の習得度</h3>
+          <p>聞く・読む・書くなど、いろいろな活動で正解すると習得度が上がるよ。一度正解しただけでは「習得済み」にはならないよ。</p>
+          <div class="mastery-summary">
+            ${(['learning','meaning','listen','write','mastered','new'] as const).map((lv) => `<span class="mastery-chip">${MASTERY_LABELS[lv]}<strong>${masteryCounts[lv]}</strong>語</span>`).join('')}
+          </div>
+          <h3>今日の復習（${reviewWords.length}語）</h3>
+          ${reviewWords.length ? `<div class="review-word-list">${reviewWords.map((w) => `<span class="review-word-chip">${escapeHtml(w!.en)}（${escapeHtml(w!.ja)}）</span>`).join('')}</div><p>リスニングやレッスンで優先して出るよ。</p>` : '<p>復習の時期の単語はまだないよ。間違えた単語はここに出て、次の学習で優先されるよ。</p>'}
         </div>
 
         <div class="records-kpi-grid" aria-label="学習のまとめ">

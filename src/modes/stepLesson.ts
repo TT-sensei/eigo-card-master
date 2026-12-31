@@ -12,6 +12,8 @@ import {
   getSave,
   markWordStudied,
   recordAnswerResult,
+  recordWordResult,
+  pickWordsWithReview,
   recordComboAchievement,
   recordGameCompletion,
   updateSave,
@@ -276,6 +278,14 @@ export class StepLessonMode implements ModeController {
     return this.questions[this.qIndex] || null;
   }
 
+  // 段階は難易度ではなく学習活動の種類として記録する
+  private skillForCurrent(): 'listen' | 'read' | 'write' | 'meaning' {
+    const t = this.getCurrentQuestion()?.type;
+    if (t === 'listening' || t === 'karuta') return 'listen';
+    if (t === 'spell' || t === 'trace') return 'write';
+    return 'meaning';
+  }
+
   private getPool(): WordEntry[] {
     let pool = getWordsByFilter(this.category, this.gradeBand);
     if (this.category === 'all') {
@@ -326,7 +336,12 @@ export class StepLessonMode implements ModeController {
     const fallbackPool = shuffle(WORDS.filter(isSpellFriendly));
 
     const core: WordEntry[] = [];
+    // 苦手・復習時期の単語を1語まで優先して混ぜる（問題数は変えない）
+    const reviewWords = pickWordsWithReview(sourcePool, TARGET_WORD_COUNT).filter(
+      (w) => studiedSet.has(w.id)
+    );
     const candidateOrder = [
+      ...reviewWords.slice(0, 1),
       ...unstudied.slice(0, TARGET_WORD_COUNT),
       ...studied,
       ...unstudied,
@@ -422,6 +437,7 @@ export class StepLessonMode implements ModeController {
 
     markWordStudied(word.id);
     recordAnswerResult('lesson', true);
+    recordWordResult(word.id, this.skillForCurrent(), true);
 
     const guide = getCharacterForMode('lesson');
     const cheer = guide.cheerCorrect[this.correctCount % guide.cheerCorrect.length];
@@ -452,6 +468,7 @@ export class StepLessonMode implements ModeController {
       this.combo = 0;
       markWordStudied(q.word.id);
       recordAnswerResult('lesson', false);
+      recordWordResult(q.word.id, this.skillForCurrent(), false);
 
       this.feedbackType = 'bad';
       this.feedbackText = `おしい！せいかいは「${q.word.en}（${q.word.ja}）」だよ。`;
@@ -539,6 +556,7 @@ export class StepLessonMode implements ModeController {
       this.mistakeCount += 1;
       this.combo = 0;
       recordAnswerResult('lesson', false);
+      recordWordResult(q.word.id, 'write', false);
       this.feedbackType = 'bad';
       this.feedbackText = 'つづりが ちょっと ちがうよ！もういちど ならべかえてみよう。';
       sound.playSfx('wrong');
@@ -559,6 +577,7 @@ export class StepLessonMode implements ModeController {
     this.combo = 0;
     markWordStudied(q.word.id);
     recordAnswerResult('lesson', false);
+    recordWordResult(q.word.id, this.skillForCurrent(), false);
     this.feedbackType = 'bad';
     this.feedbackText = `こたえは「${q.word.en}」だよ！つぎは きっとできるよ！`;
     sound.playSfx('reveal');

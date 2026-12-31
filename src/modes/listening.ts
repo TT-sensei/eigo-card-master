@@ -8,7 +8,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, updateSave } from '../storage';
+import { getSave, markWordStudied, pickWordsWithReview, recordAnswerResult, recordGameCompletion, recordWordResult, updateSave } from '../storage';
 import { ModeController } from './encyclopedia';
 
 const QUESTIONS_PER_ROUND = 10;
@@ -22,6 +22,8 @@ export interface ListeningCallbacks {
 export class ListeningMode implements ModeController {
   private container: HTMLElement | null = null;
   private category: WordCategoryId | 'all' = 'all';
+  private questionType: 'mix' | 'picture' | 'meaning' | 'english' = 'mix';
+  private currentType: 'picture' | 'meaning' | 'english' = 'picture';
   private gradeBand: GradeBand = 'all';
   private phase: 'ready' | 'playing' | 'result' = 'ready';
 
@@ -121,7 +123,7 @@ export class ListeningMode implements ModeController {
       pool = [...pool, ...shuffle(extra)];
     }
 
-    this.queue = shuffle(pool).slice(0, QUESTIONS_PER_ROUND);
+    this.queue = pickWordsWithReview(pool, QUESTIONS_PER_ROUND);
     this.qIndex = 0;
     this.score = 0;
     this.correctCount = 0;
@@ -170,6 +172,11 @@ export class ListeningMode implements ModeController {
     }
 
     this.choices = shuffle([target, ...distractors]);
+    // 聞く活動は全単語が対象。出題の形だけを変える
+    this.currentType =
+      this.questionType === 'mix'
+        ? (['picture', 'meaning', 'english'] as const)[Math.floor(Math.random() * 3)]
+        : this.questionType;
   }
 
   private handlePick(wordId: string, anchorEl?: HTMLElement | null): void {
@@ -195,6 +202,7 @@ export class ListeningMode implements ModeController {
       this.feedbackType = 'good';
       markWordStudied(target.id);
       recordAnswerResult('listening', true);
+      recordWordResult(target.id, 'listen', true);
       sound.playComboSfx(this.combo);
       this.callbacks.onStateChange(this.score, this.combo, false);
       this.render();
@@ -207,6 +215,7 @@ export class ListeningMode implements ModeController {
       this.feedbackText = `${guide.cheerTryAgain[this.qIndex % guide.cheerTryAgain.length]} せいかいは「${target.en}（${target.ja}）」だよ！`;
       this.feedbackType = 'bad';
       recordAnswerResult('listening', false);
+      recordWordResult(target.id, 'listen', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
       this.render();
@@ -277,7 +286,7 @@ export class ListeningMode implements ModeController {
               <img class="setup-char" src="${guide.image}" alt="${guide.nameJa}" />
               <div class="setup-intro">
                 <h2 class="setup-title">リスニングクイズ</h2>
-                <p class="setup-desc">ネイティブの英語音声を聴いて、正しいイラストのカードを選ぼう！全<strong>${QUESTIONS_PER_ROUND}もん</strong>に挑戦してパーフェクトをめざそう！</p>
+                <p class="setup-desc">英語の音声を聴いて、絵・意味・英語のカードを選ぼう！苦手な単語や復習の時期の単語も優先して出るよ。全<strong>${QUESTIONS_PER_ROUND}もん</strong>に挑戦してパーフェクトをめざそう！</p>
                 <div class="best-pill-row">
                   <span class="best-pill">自己ベスト：<strong>${save.listeningBestScore}てん</strong></span>
                 </div>
@@ -291,6 +300,23 @@ export class ListeningMode implements ModeController {
                   .map(
                     (g) =>
                       `<button type="button" class="seg-btn ${this.gradeBand === g ? 'is-active' : ''}" data-action="listen-grade" data-grade="${g}">${GRADE_BAND_LABELS[g]}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="setup-section">
+              <label class="setup-label">もんだいの形をえらぶ（全1023語が対象）</label>
+              <div class="segmented-control">
+                ${([
+                  ['mix', 'まぜる'],
+                  ['picture', '絵をえらぶ'],
+                  ['meaning', '意味をえらぶ'],
+                  ['english', '英語をえらぶ'],
+                ] as const)
+                  .map(
+                    ([t, label]) =>
+                      `<button type="button" class="seg-btn ${this.questionType === t ? 'is-active' : ''}" data-action="listen-qtype" data-qtype="${t}">${label}</button>`
                   )
                   .join('')}
               </div>
@@ -400,9 +426,13 @@ export class ListeningMode implements ModeController {
                       <span class="listening-choice-num">${idx + 1}</span>
                       ${badgeHtml}
                     </div>
-                    <div class="listening-card-art">
-                      ${renderWordIllustration(w.illustrationKey, w)}
-                    </div>
+                    ${
+                      this.currentType === 'picture' || showReveal
+                        ? `<div class="listening-card-art">${renderWordIllustration(w.illustrationKey, w)}</div>`
+                        : this.currentType === 'meaning'
+                          ? `<div class="listening-card-art listening-card-text">${escapeHtml(w.ja)}</div>`
+                          : `<div class="listening-card-art listening-card-text">${escapeHtml(w.en)}</div>`
+                    }
                     ${
                       showReveal
                         ? `<div class="listening-card-reveal">
@@ -412,7 +442,7 @@ export class ListeningMode implements ModeController {
                               ${renderFourLineSvg({ word: w.en, mode: 'answer', compact: true })}
                             </div>
                           </div>`
-                        : `<div class="listening-card-prompt">イラストを選んでタップ</div>`
+                        : `<div class="listening-card-prompt">${this.currentType === 'meaning' ? '意味を選んでタップ' : this.currentType === 'english' ? '英語を選んでタップ' : 'イラストを選んでタップ'}</div>`
                     }
                   </button>
                 `;
@@ -470,6 +500,10 @@ export class ListeningMode implements ModeController {
 
       if (action === 'listen-grade') {
         this.gradeBand = (el.dataset.grade as GradeBand) || 'all';
+        sound.playSfx('tap');
+        this.render();
+      } else if (action === 'listen-qtype') {
+        this.questionType = (el.dataset.qtype as typeof this.questionType) || 'mix';
         sound.playSfx('tap');
         this.render();
       } else if (action === 'listen-cat') {

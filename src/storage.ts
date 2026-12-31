@@ -8,6 +8,9 @@ import {
   StudyActivityMode,
   StudyRecordData,
   ThemeId,
+  MasteryLevel,
+  WordProgress,
+  WordSkill,
   TimeAttackRecord,
 } from './types';
 import { REWARD_STICKERS } from './data/stickers';
@@ -17,6 +20,7 @@ const LOCAL_RANKING_KEY = 'ewc_time_attack_ranking_v1';
 const LOCAL_STAMP_KEY = 'ewc_daily_stamps_v1';
 const LOCAL_STUDY_RECORD_KEY = 'ewc_study_record_v1';
 const LOCAL_STICKER_KEY = 'ewc_reward_stickers_v1';
+const LOCAL_WORD_PROGRESS_KEY = 'ewc_word_progress_v1';
 export const MAX_RANKING_ENTRIES = 10;
 
 export const STUDY_ACTIVITY_MODES: StudyActivityMode[] = [
@@ -105,6 +109,7 @@ export const DEFAULT_SAVE: SaveData = {
   lessonTotalXp: 0,
   lessonBestCombo: 0,
   studiedWordIds: [],
+  wordProgress: {},
   muted: false,
   bgmEnabled: true,
   preferredFourLineMode: 'answer',
@@ -210,6 +215,7 @@ function cloneDefaultSave(): SaveData {
     ...DEFAULT_SAVE,
     timeAttackRanking: [],
     studiedWordIds: [...DEFAULT_SAVE.studiedWordIds],
+    wordProgress: {},
     dailyStamps: cloneDefaultStamps(),
     studyRecord: cloneDefaultStudyRecord(),
     rewardStickers: cloneDefaultRewardStickers(),
@@ -595,6 +601,7 @@ let currentSave: SaveData = (() => {
   initial.dailyStamps = readLocalStamps();
   initial.studyRecord = readLocalStudyRecord();
   initial.rewardStickers = readLocalRewardStickers();
+  initial.wordProgress = readLocalWordProgress();
   return initial;
 })();
 
@@ -603,6 +610,7 @@ function sanitizeSave(raw: unknown): SaveData {
   const localStamps = readLocalStamps();
   const localStudyRecord = readLocalStudyRecord();
   const localStickers = readLocalRewardStickers();
+  const localWordProgress = readLocalWordProgress();
   if (!raw || typeof raw !== 'object') {
     const fallback = cloneDefaultSave();
     fallback.timeAttackRanking = localRank;
@@ -610,6 +618,7 @@ function sanitizeSave(raw: unknown): SaveData {
     fallback.dailyStamps = localStamps;
     fallback.studyRecord = localStudyRecord;
     fallback.rewardStickers = localStickers;
+    fallback.wordProgress = localWordProgress;
     return fallback;
   }
   const obj = raw as Partial<SaveData>;
@@ -658,6 +667,7 @@ function sanitizeSave(raw: unknown): SaveData {
     dailyStamps: mergedStamps,
     studyRecord: mergedStudyRecord,
     rewardStickers: mergedStickers,
+    wordProgress: mergeWordProgress(sanitizeWordProgress(obj.wordProgress), localWordProgress),
   };
 }
 
@@ -974,6 +984,175 @@ export function recordGameCompletion(mode: StudyActivityMode, isPerfect: boolean
   });
   writeLocalStudyRecord(currentSave.studyRecord);
   evaluateAndUnlockStickers();
+}
+
+
+// ===== 単語ごとの習得度・苦手復習・間隔反復 =====
+// 段階（聞く・読む・使う）は単語の難易度ではなく学習活動の種類として扱う。
+// どの活動で正解したかを単語ごとに記録し、習得度と復習時期を決める。
+
+export const MASTERY_LABELS: Record<MasteryLevel, string> = {
+  new: '未学習',
+  learning: '学習中',
+  meaning: '意味を覚えた',
+  listen: '音声で分かる',
+  write: 'つづりを書ける',
+  mastered: '習得済み',
+};
+
+const REVIEW_INTERVALS_DAYS = [1, 2, 4, 7, 14, 30];
+
+function emptyWordProgress(): WordProgress {
+  return { seen: 0, correct: 0, wrong: 0, listenOk: 0, readOk: 0, writeOk: 0, meaningOk: 0, streak: 0, intervalDays: 0, dueAt: 0, lastAt: 0 };
+}
+
+function sanitizeWordProgress(raw: unknown): Record<string, WordProgress> {
+  const out: Record<string, WordProgress> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, rec] of Object.entries(raw as Record<string, unknown>)) {
+    if (!rec || typeof rec !== 'object' || id.length > 80) continue;
+    const r = rec as Partial<WordProgress>;
+    const num = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.round(Number(v))) : 0);
+    out[id] = {
+      seen: num(r.seen), correct: num(r.correct), wrong: num(r.wrong),
+      listenOk: num(r.listenOk), readOk: num(r.readOk), writeOk: num(r.writeOk), meaningOk: num(r.meaningOk),
+      streak: num(r.streak), intervalDays: num(r.intervalDays),
+      dueAt: Number.isFinite(r.dueAt) ? Number(r.dueAt) : 0,
+      lastAt: Number.isFinite(r.lastAt) ? Number(r.lastAt) : 0,
+    };
+  }
+  return out;
+}
+
+function mergeWordProgress(a: Record<string, WordProgress>, b: Record<string, WordProgress>): Record<string, WordProgress> {
+  const out: Record<string, WordProgress> = { ...a };
+  for (const [id, rec] of Object.entries(b)) {
+    const cur = out[id];
+    if (!cur) { out[id] = rec; continue; }
+    // 新しい記録を優先し、回数は大きい方を残す
+    const newer = rec.lastAt >= cur.lastAt ? rec : cur;
+    out[id] = {
+      ...newer,
+      seen: Math.max(cur.seen, rec.seen),
+      correct: Math.max(cur.correct, rec.correct),
+      wrong: Math.max(cur.wrong, rec.wrong),
+      listenOk: Math.max(cur.listenOk, rec.listenOk),
+      readOk: Math.max(cur.readOk, rec.readOk),
+      writeOk: Math.max(cur.writeOk, rec.writeOk),
+      meaningOk: Math.max(cur.meaningOk, rec.meaningOk),
+    };
+  }
+  return out;
+}
+
+function readLocalWordProgress(): Record<string, WordProgress> {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(LOCAL_WORD_PROGRESS_KEY);
+    if (!raw) return {};
+    return sanitizeWordProgress(JSON.parse(raw));
+  } catch { return {}; }
+}
+
+function writeLocalWordProgress(data: Record<string, WordProgress>): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(LOCAL_WORD_PROGRESS_KEY, JSON.stringify(data));
+  } catch { /* 保存失敗時も学習は続ける */ }
+}
+
+export function getWordProgress(wordId: string): WordProgress | undefined {
+  return currentSave.wordProgress[wordId];
+}
+
+export function getMasteryLevel(wordId: string): MasteryLevel {
+  const p = currentSave.wordProgress[wordId];
+  const studied = currentSave.studiedWordIds.includes(wordId);
+  if (!p || p.seen === 0) return studied ? 'learning' : 'new';
+  const skills = [p.listenOk > 0, p.readOk > 0 || p.meaningOk > 0, p.writeOk > 0].filter(Boolean).length;
+  // 一度正解しただけでは習得済みにしない：複数活動＋間隔をあけた正解が必要
+  if (skills >= 2 && p.streak >= 3 && p.correct >= 4) return 'mastered';
+  if (p.writeOk >= 2) return 'write';
+  if (p.listenOk >= 2) return 'listen';
+  if (p.meaningOk >= 2 || p.readOk >= 2) return 'meaning';
+  return 'learning';
+}
+
+export function recordWordResult(wordId: string, skill: WordSkill, isCorrect: boolean): void {
+  if (!wordId) return;
+  const now = Date.now();
+  updateSave((d) => {
+    const p = d.wordProgress[wordId] ?? emptyWordProgress();
+    p.seen += 1;
+    p.lastAt = now;
+    if (isCorrect) {
+      p.correct += 1;
+      p.streak += 1;
+      if (skill === 'listen') p.listenOk += 1;
+      else if (skill === 'read') p.readOk += 1;
+      else if (skill === 'write') p.writeOk += 1;
+      else p.meaningOk += 1;
+      const idx = Math.min(p.streak - 1, REVIEW_INTERVALS_DAYS.length - 1);
+      p.intervalDays = REVIEW_INTERVALS_DAYS[idx];
+      p.dueAt = now + p.intervalDays * ONE_DAY_MS;
+    } else {
+      p.wrong += 1;
+      p.streak = 0;
+      p.intervalDays = 0;
+      p.dueAt = now; // 苦手単語は次の学習で優先出題
+    }
+    d.wordProgress[wordId] = p;
+  });
+  writeLocalWordProgress(currentSave.wordProgress);
+}
+
+/** 復習時期が来ている／苦手な単語ID（優先順） */
+export function getReviewWordIds(now: number = Date.now()): string[] {
+  return Object.entries(currentSave.wordProgress)
+    .filter(([, p]) => p.seen > 0 && p.dueAt <= now && getMasteryLevelFromProgress(p) !== 'mastered')
+    .sort((a, b) => (b[1].wrong - a[1].wrong) || (a[1].dueAt - b[1].dueAt))
+    .map(([id]) => id);
+}
+
+function getMasteryLevelFromProgress(p: WordProgress): MasteryLevel {
+  const skills = [p.listenOk > 0, p.readOk > 0 || p.meaningOk > 0, p.writeOk > 0].filter(Boolean).length;
+  if (skills >= 2 && p.streak >= 3 && p.correct >= 4) return 'mastered';
+  if (p.writeOk >= 2) return 'write';
+  if (p.listenOk >= 2) return 'listen';
+  if (p.meaningOk >= 2 || p.readOk >= 2) return 'meaning';
+  return 'learning';
+}
+
+export function getMasteryCounts(wordIds: string[]): Record<MasteryLevel, number> {
+  const counts: Record<MasteryLevel, number> = { new: 0, learning: 0, meaning: 0, listen: 0, write: 0, mastered: 0 };
+  for (const id of wordIds) counts[getMasteryLevel(id)] += 1;
+  return counts;
+}
+
+/**
+ * 出題プールからcount語を選ぶ。復習時期の単語を最大半分まで優先し、
+ * 残りはランダム。問題数は減らさない。
+ */
+export function pickWordsWithReview<T extends { id: string }>(pool: T[], count: number): T[] {
+  const reviewIds = new Set(getReviewWordIds());
+  const review = pool.filter((w) => reviewIds.has(w.id));
+  const rest = pool.filter((w) => !reviewIds.has(w.id));
+  const shuffled = <U,>(arr: U[]): U[] => {
+    const c = [...arr];
+    for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
+    return c;
+  };
+  const reviewTake = Math.min(review.length, Math.ceil(count / 2), count);
+  const picked = [...shuffled(review).slice(0, reviewTake)];
+  for (const w of shuffled(rest)) {
+    if (picked.length >= count) break;
+    picked.push(w);
+  }
+  for (const w of shuffled(review)) {
+    if (picked.length >= count) break;
+    if (!picked.some((p) => p.id === w.id)) picked.push(w);
+  }
+  return shuffled(picked).slice(0, count);
 }
 
 // ===== REWARD STICKER BOOK =====

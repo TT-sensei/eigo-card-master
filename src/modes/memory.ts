@@ -8,7 +8,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, updateSave } from '../storage';
+import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, recordWordResult, updateSave } from '../storage';
 import { ModeController } from './encyclopedia';
 
 interface MemoryCardItem {
@@ -161,6 +161,7 @@ export class MemoryMode implements ModeController {
             : guide.cheerCorrect[this.matchedPairs % guide.cheerCorrect.length];
         markWordStudied(first.word.id);
         recordAnswerResult('memory', true);
+        recordWordResult(first.word.id, 'meaning', true);
         sound.playComboSfx(this.combo);
         matchedWordToSpeak = first.word;
         triggerComboUid = uid;

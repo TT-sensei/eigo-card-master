@@ -3,6 +3,7 @@ import { CATEGORY_MAP } from '../data/categories';
 import { GRADE_BAND_LABELS, STAGE_LABELS, getGradeBand } from '../data/words';
 import { renderWordIllustration } from '../art/illustrations';
 import { renderFourLineSvg } from './fourLineGuide';
+import { getMasteryLevel, MASTERY_LABELS } from '../storage';
 
 export const SPEAKER_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
 
@@ -42,6 +43,7 @@ export function renderSquareWordCard(opts: SquareCardOptions): string {
       <div class="vocab-card-top">
         <span class="vocab-cat-pill">${cat.labelJa}</span>
         ${studied ? `<span class="vocab-studied-dot" title="学習済み">★</span>` : ''}
+        <span class="vocab-mastery is-${getMasteryLevel(word.id)}">${MASTERY_LABELS[getMasteryLevel(word.id)]}</span>
         ${
           showSpeaker
             ? `<button type="button" class="vocab-speak-btn" data-action="speak" data-word-id="${word.id}" aria-label="発音を聴く" title="発音を聴く">${SPEAKER_ICON_SVG}</button>`
@@ -91,7 +93,8 @@ export function renderEnlargedCardModal(
           <div class="enlarged-badges">
             <span class="badge-cat" style="background:${cat.softBg}; color:${cat.color}">${cat.labelJa}</span>
             <span class="badge-meta">${GRADE_BAND_LABELS[getGradeBand(word.grade)]}</span>
-            <span class="badge-meta">${STAGE_LABELS[word.stage]}</span>
+            <span class="badge-meta">めやす：${STAGE_LABELS[word.stage]}</span>
+            <span class="badge-meta">習得度：${MASTERY_LABELS[getMasteryLevel(word.id)]}</span>
           </div>
           <button type="button" class="icon-close-btn" data-action="close-modal" aria-label="とじる">✕</button>
         </div>

@@ -7,7 +7,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { markWordStudied, recordAnswerResult, recordGameCompletion } from '../storage';
+import { markWordStudied, recordAnswerResult, recordGameCompletion, recordWordResult } from '../storage';
 import { ModeController } from './encyclopedia';
 import {
   HandwritingStroke,
@@ -134,6 +134,7 @@ export class WritingMode implements ModeController {
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       markWordStudied(word.id);
       recordAnswerResult('writing', true);
+      recordWordResult(word.id, 'write', true);
       recordGameCompletion('writing', false);
       this.onStatsChanged(this.combo);
       this.render();
@@ -161,6 +162,7 @@ export class WritingMode implements ModeController {
       this.combo = 0;
       this.celebrateBurst = false;
       recordAnswerResult('writing', false);
+      recordWordResult(word.id, 'write', false);
       this.onStatsChanged(0);
       sound.playSfx('wrong');
       this.render();

@@ -18,6 +18,31 @@ export type WordCategoryId =
 
 export type LearningStage = 'listen' | 'read' | 'use';
 
+// 学習活動の種類（単語の難易度ではなく、どんな活動で確かめたか）
+export type WordSkill = 'listen' | 'read' | 'write' | 'meaning';
+
+export type MasteryLevel =
+  | 'new'        // 未学習
+  | 'learning'   // 学習中
+  | 'meaning'    // 意味を覚えた
+  | 'listen'     // 音声で分かる
+  | 'write'      // つづりを書ける
+  | 'mastered';  // 習得済み
+
+export interface WordProgress {
+  seen: number;
+  correct: number;
+  wrong: number;
+  listenOk: number;
+  readOk: number;
+  writeOk: number;
+  meaningOk: number;
+  streak: number;       // 連続正解（間隔反復の段階）
+  intervalDays: number; // 次回までの間隔（日）
+  dueAt: number;        // 次に復習する時刻（ms）
+  lastAt: number;
+}
+
 export type FourLineMode = 'answer' | 'hidden' | 'hint';
 
 export type AppMode =
@@ -141,6 +166,7 @@ export interface SaveData {
   lessonTotalXp: number;
   lessonBestCombo: number;
   studiedWordIds: string[];
+  wordProgress: Record<string, WordProgress>;
   muted: boolean;
   bgmEnabled: boolean;
   preferredFourLineMode: FourLineMode;

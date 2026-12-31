@@ -8,7 +8,7 @@ import { SPEAKER_ICON_SVG, escapeHtml } from '../components/wordCard';
 import { celebration } from '../components/celebrationOverlay';
 import { comboFx, renderComboPillHtml } from '../components/comboEffects';
 import { sound } from '../audio/soundManager';
-import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, updateSave } from '../storage';
+import { getSave, markWordStudied, recordAnswerResult, recordGameCompletion, recordWordResult, updateSave } from '../storage';
 import { ModeController } from './encyclopedia';
 
 interface PuzzleTile {
@@ -506,6 +506,7 @@ export class WordPuzzleMode implements ModeController {
 
       markWordStudied(word.id);
       recordAnswerResult('wordpuzzle', true);
+      recordWordResult(word.id, 'write', true);
       updateSave((d) => {
         d.wordPuzzleBestStreak = Math.max(d.wordPuzzleBestStreak, this.combo);
       });
@@ -523,6 +524,7 @@ export class WordPuzzleMode implements ModeController {
       this.feedbackText = guide.cheerTryAgain[this.mistakeCount % guide.cheerTryAgain.length];
       this.feedbackType = 'bad';
       recordAnswerResult('wordpuzzle', false);
+      recordWordResult(word.id, 'write', false);
       sound.playSfx('wrong');
       this.callbacks.onStateChange(this.score, 0, false);
       this.render();
